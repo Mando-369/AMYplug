@@ -274,3 +274,45 @@ TEST_CASE("DX7 Detune reads -7..+7 like the hardware, stores 0..14", "[preset]")
     CHECK(p->getValueForText("-7") == Catch::Approx(rp->convertTo0to1(0.0f)));
 }
 
+
+// ---------------------------------------------------------------------------
+// THE release blocker of 2026-09: factory FX adoption was additive, so a patch that
+// names no effect inherited the previous patch's. Juno patch 0 ships `k1,,0.5,0.5`
+// (CHORUS AT FULL LEVEL) and no DX7 patch names a chorus, so every DX7 sound was played
+// through Juno's chorus — a modulated delay that smeared the attack from 0.63 ms to
+// 4-9 ms, differently on every note. Isolated in bare libamy: AMY's own patch 224 is
+// flat 0.63 ms across 18 notes, and adding only our `k1.0` line reproduces the smear.
+// See docs/investigation/ATTACK-DEGRADATION.md.
+//
+// This guard is cheap and exact: move from a patch that HAS chorus to one that does not,
+// and the chorus must be silent. If it ever reads non-zero again, the DX7 has lost its
+// attack and nobody will hear why.
+// ---------------------------------------------------------------------------
+TEST_CASE("a factory patch that names no chorus silences the previous patch's chorus", "[preset]")
+{
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto pump = [] { if (auto* mm = juce::MessageManager::getInstanceWithoutCreating()) mm->runDispatchLoopUntil(250); };
+
+    amyplug::AmyPlugProcessor proc;
+    proc.prepareToPlay(44100.0, 512);
+    auto set = [&] (const char* id, float v)
+    { if (auto* p = proc.apvts().getParameter(id)) p->setValueNotifyingHost(p->convertTo0to1(v)); };
+    auto val = [&] (const char* id)
+    { auto* r = proc.apvts().getRawParameterValue(id); return r ? r->load() : -1.0f; };
+
+    set(amyplug::params::id::patchA, 0.0f);      // Juno A11 Brass — ships chorus at full
+    pump();
+    CHECK(val(amyplug::params::id::chorus) == Catch::Approx(1.0f).margin(0.01));
+
+    set(amyplug::params::id::patchA, 224.0f);    // DX7 SYN-LEAD 2 — names no chorus at all
+    pump();
+    CHECK(val(amyplug::params::id::chorus) == Catch::Approx(0.0f).margin(0.001));
+
+    // Same rule for the EQ: a patch that names none gets flat, not the last patch's tilt.
+    set(amyplug::params::id::patchA, 20.0f);     // ships a +7 low tilt
+    pump();
+    CHECK(val(amyplug::params::id::eqLow) == Catch::Approx(7.0f).margin(0.1));
+    set(amyplug::params::id::patchA, 224.0f);
+    pump();
+    CHECK(val(amyplug::params::id::eqLow) == Catch::Approx(0.0f).margin(0.001));
+}

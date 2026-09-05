@@ -1111,20 +1111,46 @@ void AmyPlugProcessor::adoptFactoryPatchSettings()
 
     // Effects the patch carries (`x` EQ, `k` chorus). Echo and reverb are left alone: they
     // read as the room you put a patch in, and the factory patches do not set them.
-    if (FactoryFx fx; factoryFxFromWire(wire, fx))
+    //
+    // ⚠️ Adoption must be TOTAL, not additive. A patch that does not name an effect has to
+    // SILENCE it, not inherit whatever the previously selected patch left behind. This was
+    // the release blocker: Juno patch 0 — where the plugin sits at startup — ends
+    // `x0,0,0k1,,0.5,0.5Z`, i.e. CHORUS AT FULL LEVEL, and none of the DX7 patches name a
+    // chorus at all. So every DX7 patch was played through Juno's chorus. A chorus is a
+    // modulated delay: it smeared the attack from 0.63 ms to 4-9 ms and, because its LFO
+    // free-runs, differently on every note — "the pluckiness comes and goes", "it phases
+    // like crazy". Isolated in bare libamy (AMY's own patch 224 is flat 0.63 ms across 18
+    // notes; adding only our `k1.0` line reproduces the smear): see
+    // docs/investigation/ATTACK-DEGRADATION.md and tests/PluginNullTests.cpp "[emitcmp]".
+    //
+    // The apparent "degrades after N notes" was the FX smoothing ramp bringing the chorus
+    // up to full, not voice reuse — which is why every rebuild (preset switch, voice-count
+    // change) bought back a few punchy notes.
     {
-        if (fx.hasEq)
+        FactoryFx fx;
+        const bool parsed = factoryFxFromWire(wire, fx);
+        if (parsed && fx.hasEq)
         {
             setP(params::id::eqLow, fx.eqLow); setP(params::id::eqMid, fx.eqMid);
             setP(params::id::eqHigh, fx.eqHigh);
             setP(params::id::eqOn, 1.0f);
         }
-        if (fx.hasChorus)
+        else                                       // patch names no EQ -> flat, not the last one's
+        {
+            setP(params::id::eqLow, 0.0f); setP(params::id::eqMid, 0.0f);
+            setP(params::id::eqHigh, 0.0f);
+        }
+
+        if (parsed && fx.hasChorus)
         {
             setP(params::id::chorus, juce::jlimit(0.0f, 1.0f, fx.chorusLevel));
             setP(params::id::chorusRate, fx.chorusRate);
             setP(params::id::chorusDepth, fx.chorusDepth);
             setP(params::id::chorusOn, 1.0f);
+        }
+        else                                       // patch names no chorus -> silent
+        {
+            setP(params::id::chorus, 0.0f);
         }
     }
 

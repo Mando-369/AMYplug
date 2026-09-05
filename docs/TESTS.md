@@ -196,3 +196,28 @@ real assertions once AMY zeroes `last_amp`** — see `docs/upstream/AMY-voice-re
 - **a melodic loop: does note 60 render the same the second time round** — the realistic
   case, where the voice is reused for other pitches in between. Confirms the fault is voice
   reuse, not note repetition.
+
+## PresetStateTests.cpp (added 2026-09-06)
+
+- **a factory patch that names no chorus silences the previous patch's chorus** — the
+  2026-09 release blocker. FX adoption was additive, so a patch naming no effect inherited
+  the last one's. Juno patch 0 ships `k1,,0.5,0.5` (chorus at FULL level) and no DX7 patch
+  names a chorus, so every DX7 played through Juno's chorus: a modulated delay that smeared
+  the attack from 0.63 ms to 4-9 ms, differently on every note. It presented as "the
+  pluckiness comes and goes" and "it phases like crazy", and it faked a voice-count
+  boundary because the FX smoothing ramp reached full chorus around the 7th note. Without
+  this guard the DX7 silently loses its attack again and nothing else in the suite notices.
+
+## PluginNullTests.cpp — tagged `[.upstream]`, hidden from the default run
+
+Diagnostics for the above, kept because they are the only thing in the repo that measures
+attack correctly. Run: `amyplug_ui_tests "[emitcmp]"` / `"[pluginnull]"`.
+
+- **the whole plugin, the user's MIDI: repeats of the same note must be identical** — plays
+  testmidi/AMY-midi-TEST-ATTACK-PHASING.mid through the real processor and nulls each repeat
+  of a pitch against its first occurrence. The acceptance criterion is the user's: a DX7
+  renders identical notes at identical velocity. Exists because attack-time metrics read
+  0.32 ms flat while the sound was audibly wrong — only a null test caught it.
+- **AMY's own patch 224 vs the wire AMYplug re-emits for it** — the A/B/C/D/E/F bisect that
+  found the chorus: same libamy, same notes, same voices, only the wire differs. Keep it as
+  the template for "is it AMY or is it us" — it answers that in one run.
