@@ -38,6 +38,7 @@ endif()
 # in AMY's global engine state.
 add_executable(amyplug_engine_tests
     EngineRenderTests.cpp
+    VoiceReuseNullTests.cpp
     ${CMAKE_SOURCE_DIR}/src/engine/amy_platform_stubs.c)
 target_include_directories(amyplug_engine_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(amyplug_engine_tests PRIVATE Catch2::Catch2WithMain libamy)

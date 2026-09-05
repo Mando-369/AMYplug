@@ -227,3 +227,37 @@ Set **voices = 1** and play the loop twice:
   Then instrument per-osc state at note-on for voice 0's 1st vs 2nd use and diff it.
 
 This is a 30-second test in Live and it is worth more than any further source reading.
+
+---
+
+# ROOT CAUSE FOUND (2026-09-05) — stale `msynth.last_amp` in AMY
+
+Reproduced in **bare libamy** with no AMYplug code at all — no NoteRouter, no PatchModel,
+no resampler, no FX. Test: `tests/VoiceReuseNullTests.cpp`.
+
+```
+voices = 1   note 1 = reference, notes 2,3   -53.6 dB
+voices = 4   notes 1-4 bit identical,        notes 5-7  -53.6 dB
+```
+
+The boundary is **exactly the voice count**, as reported. The difference is confined to
+the **first render block** (0-5 ms; bit-identical from 5 ms on), survives a 7-second gap,
+and is stable across all later reuses.
+
+Cause: `amy.c:1586` gives a fresh oscillator (`last_amp == 0`) a first block that starts
+at the correct amplitude, while a reused oscillator ramps from the residual `last_amp`
+frozen when the silence-stop (`amy.c:1731`) marked it INAUDIBLE. That stop zeroes `phase`
+but not `last_amp`, and an INAUDIBLE osc no longer renders, so nothing ever clears it.
+
+Full write-up and suggested one-line fix: `docs/upstream/AMY-voice-reuse-last-amp.md`.
+
+## Honest caveat — magnitude
+
+The structure matches the complaint exactly, but the residual in bare libamy is only
+-48..-54 dB, with unchanged block energy. That is a real defect and it is in the attack,
+but it is not obviously loud enough on its own to be "punchy vs mushy".
+
+**Next step:** run the same null test *through AMYplug* with the real MIDI loop and see
+whether our chain (resampler, EQ, clipper, FX, param streaming) amplifies this seed. If
+the plugin's residual is far worse than -53 dB, there is a second, additive fault in our
+code. If it is about the same, then this AMY bug is the whole story and the fix is upstream.
