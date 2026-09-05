@@ -195,6 +195,39 @@ TEST_CASE("a melodic loop: does note 60 render the same the second time round", 
     }
 }
 
+TEST_CASE("the user's exact loop in bare libamy: 6 voices, notes 48/46/51, vel 100",
+          "[engine][.upstream][userloop]")
+{
+    // testmidi/AMY-midi-TEST-ATTACK-PHASING.mid played three times through, on the same
+    // 6-voice DX7 SYN-LEAD 2 the user rendered. Their render shows attack 0.63 ms for
+    // notes 1-6 and 5.4 ms from note 7 on. If bare libamy shows the same cliff at the
+    // same place, AMY's stale last_amp is the whole story and nothing in AMYplug is at fault.
+    const int seq[6] = { 48, 46, 48, 46, 48, 51 };
+    startAmy();
+    amy_add_message((char*) "i1iv6K224Z");     // 6 voices, the plugin's default
+    drain(20);
+
+    std::vector<std::vector<float>> notes;
+    for (int loop = 0; loop < 3; ++loop)
+        for (int i = 0; i < 6; ++i)
+        {
+            char on[48], off[48];
+            std::snprintf(on,  sizeof on,  "i1n%dl0.787Z", seq[i]);   // MIDI vel 100 / 127
+            std::snprintf(off, sizeof off, "i1n%dl0Z",     seq[i]);
+            amy_add_message(on);
+            notes.push_back(capture(21));       // ~125 ms held, as in the MIDI
+            amy_add_message(off);
+            drain(43);                          // ~250 ms gap, as in the MIDI
+        }
+
+    std::printf("\n--- user's loop, bare libamy, 6 voices, patch 224 ---\n");
+    for (size_t i = 0; i < notes.size(); ++i)
+        std::printf("  note %2zu (midi %d)  attack %6.2f ms%s\n",
+                    i + 1, seq[i % 6], attackMs(notes[i]),
+                    i == 6 ? "   <-- first REUSED voice" : "");
+    amy_stop();
+}
+
 TEST_CASE("bare libamy renders identical notes when a voice is reused", "[engine][.upstream][nulltest]")
 {
     constexpr int kNoteBlocks = 60;    // ~350 ms of held note

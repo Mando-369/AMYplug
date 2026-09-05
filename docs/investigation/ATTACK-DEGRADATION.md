@@ -261,3 +261,51 @@ but it is not obviously loud enough on its own to be "punchy vs mushy".
 whether our chain (resampler, EQ, clipper, FX, param streaming) amplifies this seed. If
 the plugin's residual is far worse than -53 dB, there is a second, additive fault in our
 code. If it is about the same, then this AMY bug is the whole story and the fix is upstream.
+
+---
+
+# SOLVED (2026-09-06) — we broadcast Juno's chorus onto every patch
+
+## The cause
+
+`Dx7Import::factoryFxFromWire` adopts the FX a factory patch specifies. **It does not
+reset the FX a patch does NOT specify.** Juno patch 0 — where the plugin sits at startup —
+ends `x0,0,0k1,,0.5,0.5Z`, i.e. **chorus level 1.0**. DX7 patch 224 specifies no chorus at
+all. So selecting the DX7 patch leaves the Juno chorus at full level, and
+`PatchModel::toWireMessages()` broadcasts `k1.0000,320,0.5000,0.5000Z` on top of it.
+
+A chorus is a modulated delay line. It smears the onset, and its LFO free-runs, so the
+smear differs note to note.
+
+## The isolation (tests/PluginNullTests.cpp, tag `[emitcmp]`)
+
+Same libamy, same notes, same 6 voices, same timing. Only the wire differs:
+
+| | attack, 12 notes |
+| --- | --- |
+| A) AMY's own `i1iv6K224Z` | **0.63 ms flat** |
+| B) the full wire AMYplug sends | 3.9 - 9.4 ms, erratic |
+| C) B minus the `i1F`/`i1R` filter broadcast | 3.9 - 9.4 ms — **filter is innocent** |
+| D) A plus ONLY the 180 Hz filter | **0.63 ms flat** — filter is innocent |
+| E) B minus the chorus line | **0.63 ms flat** — cured |
+| F) A plus ONLY `k1.0000,320,0.5,0.5` | 3.9 - 9.4 ms — **reproduces the bug alone** |
+
+## Why the voice-count boundary was a red herring
+
+Bare libamy playing the user's exact loop on 6 voices is **flat at 0.63 ms for all 18
+notes** (`[userloop]`), including note 7, the first reused voice. There is no voice-reuse
+degradation in AMY. The apparent boundary in the user's render (6 clean notes, then a
+constant 5.4 ms from 1.99 s) is the FX smoothing ramp bringing the chorus up to full,
+which happens to complete around the 7th note. Every "reset" that restored punch —
+switching preset, changing voice count — worked because it forces a rebuild, which
+restarts that ramp.
+
+The AMY `last_amp` finding below is real but unrelated to this: -53 dB, no effect on
+attack time. Keep the upstream report; it is not this bug.
+
+## The fix
+
+Adoption must be total, not additive: when a factory patch does not specify an effect,
+reset that effect to neutral rather than inheriting the previously selected patch's value.
+Applies to chorus, reverb, echo and EQ alike — chorus is simply the one with a loud
+non-zero default sitting in Juno patch 0.
