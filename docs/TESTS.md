@@ -174,3 +174,25 @@ identity, or the tooltip table.** Tags: `[ui]`, `[preset]`.
 invariance, sample rates, NaN soak, automation, per-engine sound-and-silence, the osc-range
 regression. Release only; see `docs/TEST_PROTOCOL.md` § 2, which also documents the three
 traps that make an offline harness pass while proving nothing.
+
+## VoiceReuseNullTests.cpp — tagged `[.upstream]`, hidden from the default run
+
+These four are **diagnostics for a known, unfixed AMY bug**, not regression guards. They
+FAIL on purpose; `[.upstream]` keeps them out of `ctest` so CI stays green. Run explicitly:
+`./build/local-fast/tests/amyplug_engine_tests "[.upstream]"`. **Delete or flip them to
+real assertions once AMY zeroes `last_amp`** — see `docs/upstream/AMY-voice-reuse-last-amp.md`.
+
+- **bare libamy renders identical notes when a voice is reused** — the acceptance criterion
+  a DX7 must meet: same pitch + same velocity = identical audio. Nulls N+3 notes against
+  the first at 1 and 4 voices. Exists because every attack-time metric read this as clean
+  (0.32 ms flat) while the null test caught it instantly; it is the reason the earlier
+  "libamy is clean" conclusions were wrong.
+- **where the reuse difference lives, and whether a long gap cures it** — windows the
+  residual and proves it is confined to the first 5 ms (one AMY block) and that a 7-second
+  gap does not cure it. Rules out release-tail contamination, which was a standing theory.
+- **the reuse difference is in the FIRST BLOCK of the note** — shows block energy is
+  unchanged (rms ratio 1.000), so this is a waveform/phase fault, not a level drop. Stops
+  anyone "fixing" it with gain.
+- **a melodic loop: does note 60 render the same the second time round** — the realistic
+  case, where the voice is reused for other pitches in between. Confirms the fault is voice
+  reuse, not note repetition.
