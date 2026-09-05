@@ -1,6 +1,20 @@
 # Release blocker — DX7 attack degrades with note count
 
-_Status: OPEN. Root cause not found. Do not release until fixed._
+## THE GOAL (the acceptance criterion — everything else is subordinate to this)
+
+> **A working DX7 produces 100% identical notes at identical velocity.**
+
+AMYplug is a digital FM synth. Two note-ons with the same pitch and the same velocity
+MUST render **sample-identical audio**. Not "similar attack", not "within some
+tolerance" — identical. Anything else is the bug.
+
+This is a **null test**: render note 1 and note N+1 in isolation, subtract, report the
+residual in dB. Bit-identical is the target; accept <= -120 dB. It replaces every
+attack-time heuristic used earlier in this investigation, because a null test cannot be
+fooled by onset detection, window alignment, or peak thresholds — the three things that
+produced every false finding here.
+
+_Status: OPEN. Root cause not found. Do not release until the null test passes._
 
 ## The symptom (user-confirmed in Ableton Live)
 
@@ -40,7 +54,32 @@ Measured from the user's own render: `testaudio/AMY-midi-TEST-ATTACK-PHASING-AUD
 - The master stage / our EQ / clipper / FX
 - Patch-vs-direct oscillator configuration
 
-## The live hypothesis (NOT yet tested)
+## PRIME SUSPECT — operator phase is not reset per note-on
+
+A real DX7 resets every operator's phase at note-on; that coherent phase alignment IS
+the punch. If AMY's oscillators free-run, then a voice's FIRST use starts at phase 0
+(punchy) and every REUSE inherits whatever phase the oscillators stopped at (arbitrary
+attack transient, "mushy", varies note to note).
+
+This fits every observation without exception:
+
+| observation | explained? |
+| --- | --- |
+| exactly N punchy notes for N voices | yes — each voice is phase-0 exactly once |
+| preset reload buys back N punchy notes | yes — reload resets the oscillators |
+| buffer size irrelevant | yes |
+| non-overlapping notes still affected | yes |
+| **attack changes, pitch and decay do not** | yes — this is what phase does |
+| the user's own word: "it phases" | yes |
+
+### Why this was wrongly ruled out earlier
+
+The session record says phase was excluded because injecting `P` (phase) messages made
+**0.00 dB** difference. That was a **magnitude-domain measurement, which is blind to
+phase by construction.** The exclusion is void. Re-test with the null test above.
+Same caution applies to every other "ruled out" item measured the same way.
+
+## Secondary hypothesis (only if the null test shows voices differ in more than phase)
 
 Facts 2 and 4 together say: **per-voice state that is fine on a voice's first use and
 bad on reuse.** With 1 voice you get 1 good note; with 16 you get ~16.
@@ -65,16 +104,60 @@ i.e. `i<synth>n<note>l0`. Confirm against AMY's source that a synth-scoped veloc
 actually **releases and frees** the voice, rather than only starting a release while
 the voice stays marked in-use.
 
-## Next experiment (highest information per unit effort)
+## Plan
 
-Instrument the harness to dump **AMY's voice allocation state** (which voices the
-synth considers in-use, and each voice's envelope segment) after every note-on and
-note-off across the full test loop. If voices are never returned to the free pool,
-that is the bug and it is ours.
+**Gate 0 — the null test exists and is calibrated.** `tools/note_null`: render the same
+pitch+velocity twice (note 1 and note N+1), subtract, print residual dB. Calibrate
+against the user's own render `testaudio/AMY-midi-TEST-ATTACK-PHASING-AUDIO.wav`:
+repeated identical notes in that file must show a LARGE residual (that is the bug being
+audible). Nothing downstream counts until this tool is trusted.
 
-Fallback bisect: the harness (the plugin) reproduces; bare libamy does not. Strip the
-harness toward the bare libamy test one difference at a time until the degradation
-disappears. Both endpoints already exist and work.
+**Gate 1 — reproduce offline at the user's numbers.** Render
+`testmidi/AMY-midi-TEST-ATTACK-PHASING.mid` through the plugin offline, Syn-Lead 2,
+44.1 kHz, **Factory only, never To Editor**. Same residual curve as the DAW render.
+*This gate has never been passed — every earlier "harness" result skipped it, which is
+exactly why the tests were green and the ears were right.* If offline nulls clean while
+Live does not, the difference is host-side and that becomes the hunt.
+
+**Step 2 — the razor.** Voices in {1,2,4,8,16}, same MIDI. Count notes that null against
+note 1 before the cliff. Count == voice count -> voice reuse confirmed. Count
+independent of voice count -> pivot to Step 6.
+
+**Step 3 — phase, directly.** Compare note 1 and note N+1 for the same pitch/velocity.
+If they differ only by a phase relationship (same spectrum, different waveform), it is
+the prime suspect and the fix is resetting operator phase at note-on. Establish first
+whether AMY resets voice/operator phase per note, from AMY's source — not from memory.
+
+**Step 4 — voice bookkeeping.** Read-only instrumentation (submodule stays pristine):
+after every note-on/off dump each voice — free/in-use, owning note, envelope segment,
+current amp, oscillator phase. Distinguishes "voice never freed, allocator steals a held
+voice and glides" from "freed but state not reset".
+
+**Step 5 — bare-libamy replay.** Replay the byte-exact captured wire with timing into a
+standalone libamy program. Fails there -> the wire is the whole story, diff note 1 vs
+note N+1. Nulls clean there -> the fault is what the plugin does between blocks
+(sysclock vs our timestamps, block chopping, resampler boundaries, param streaming);
+bisect the plugin toward the bare program. Both endpoints already build.
+
+**Step 6 — fallback if Step 2 kills voice reuse.** Accumulation with events or time:
+sysclock drift against our scheduled event timestamps; per-block envelope re-streaming.
+Both were "ruled out" on the discredited measurement, so both get retested.
+
+**Step 7 — fix, prove, regress.** Fix -> re-run Gate 1 -> **mac-release build + zip in
+the user's hands, tested with the same MIDI**. No fix is called done on an internal
+measurement alone. Then a permanent regression test: play 3x the voice count and assert
+every same-pitch/same-velocity note nulls against the first at <= -120 dB. Add its line
+to `docs/TESTS.md` with the WHY.
+
+## Rules (each of these produced a false finding in this investigation)
+
+- **Never use a magnitude-domain measurement to test a phase hypothesis.** This voided
+  the phase exclusion.
+- No mean-abs waveform difference — it is dominated by sub-sample delay.
+- No one-note tests. Play the whole loop.
+- Explicit target rebuild before every measurement; stale binaries repeatedly reported
+  "unchanged".
+- No "it's fixed" without a build the user can play.
 
 ## Method warnings — these produced multiple false findings this session
 
@@ -84,3 +167,63 @@ disappears. Both endpoints already exist and work.
 - **Rebuild the test target explicitly** after editing sources — stale binaries repeatedly
   gave "unchanged" results.
 - One note is not a test. Play the whole loop.
+
+---
+
+# Source-level findings (read from AMY's own code, 2026-09-05)
+
+These are read from `third_party/amy/src`, not measured, so they are not subject to the
+measurement artifacts that voided earlier conclusions.
+
+## Confirmed: "after N voices" == "first reuse of a voice"
+
+`instrument.c:_instrument_get_voice()` takes voices from a **FIFO of released voices**;
+only when that FIFO is empty does it steal. A note-off returns the voice to the pool
+immediately (`_instrument_voice_off`) — **without waiting for the release envelope to
+finish**. So with N voices and non-overlapping notes:
+
+- notes 1..N each get a **never-before-used** voice
+- note N+1 wraps round-robin to voice 0 — the **first reused** voice
+
+That is exactly the user's boundary. No stealing is involved (released notes always
+leave a free voice), so stealing and `synth_delay_ms` are both irrelevant here
+(`instrument.c:165` defaults `noteon_delay_ms = 0`, and we never send `id`).
+
+## Ruled out from source — do NOT re-investigate
+
+| candidate | why it's dead |
+| --- | --- |
+| Operator phase free-running | `P0.25` sets `trigger_phase`; `algorithms.c:103` resets operator phase on every note-on. **Both** AMY's own DX7 factory patches (7x `P0.25` each, `patches.h`) and our `emitFm` (`PatchModel.cpp:207`) set it. |
+| Stale `note_off_clock` forcing release | `envelope.c:90` tests `note_on_clock` **first**; a stale note-off clock cannot select the release branch. |
+| Silence-stop zeroing filter cutoff (a) | `msynth.filter_logfreq` is recomputed every block (`amy.c:1571`). Transient. |
+| Silence-stop forcing resonance 0.7 (b) | `msynth.resonance = synth.resonance` every block (`amy.c:1598`). Transient. |
+| Envelope attack starting from a residual | attack segment is `found == 0`, so the `v0` override at `envelope.c:134` does not run; `v0` stays 0 from `envelope.c:56`. Attack always starts at zero. |
+| Note-on timing jitter between carrier and operators | `amy.c:2044` keeps `total_samples == total_blocks * AMY_BLOCK_SIZE`; both clocks identical. |
+
+## Side-effect worth knowing (not the bug)
+
+Every AMY note-on quantises to a **256-sample grid** (5.8 ms at 44.1 kHz) — there is no
+sample-accurate note timing. This is why changing the Live buffer to 64 changed nothing:
+`AMY_BLOCK_SIZE` is 256 regardless of the host buffer.
+
+## Top remaining hypothesis
+
+**A voice is re-triggered while its previous note's release is still sounding**, because
+note-off returns the voice to the free pool immediately rather than when it falls silent.
+The per-osc state that survives that (amp smoothing `last_amp`, `last_scale`, filter
+memory, `SYNTH_INAUDIBLE` status) then colours the new note's attack.
+
+### The one experiment that separates the two remaining possibilities
+
+Set **voices = 1** and play the loop twice:
+
+1. **short gaps** (as now) — release still running when the next note starts
+2. **long gaps** — several seconds, so every release fully finishes and the oscillator
+   hits the silence-stop at `amy.c:1731` before the next note-on
+
+- Stays punchy with long gaps -> **re-trigger during release**. The fix is ours: hold the
+  voice until it falls silent, or force a state reset at note-on.
+- Still degrades with long gaps -> pure voice-reuse state, independent of the release.
+  Then instrument per-osc state at note-on for voice 0's 1st vs 2nd use and diff it.
+
+This is a 30-second test in Live and it is worth more than any further source reading.
