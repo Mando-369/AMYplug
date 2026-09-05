@@ -2,7 +2,7 @@
 
 One line per test: what it holds down, and **why it exists** — the bug it caught, or the
 invariant that breaks silently without it. Read this to pick the narrowest selection that
-covers a change, instead of running all 84.
+covers a change, instead of running all 89.
 
 **Not every change needs tests.** A font, colour, label, layout or copy change gets a build
 and a look. Tests earn their minutes when a change touches the **engine, the note lifecycle,
@@ -35,6 +35,11 @@ Instant. Run these on any change to the wire protocol or the master-stage DSP.
 | 6 | WdfClipper never exceeds the output ceiling | The clipper is the plugin's 0 dBFS guarantee. If it can overshoot, nothing else stops it |
 | 7 | WdfClipper drive adds saturation (crest factor falls as drive rises) | Proves drive does harmonic work rather than just gain |
 | 8 | WdfClipper gain compensation keeps level steady | Drive must change *character*, not loudness, or the control is unusable |
+| — | **SRC: rates reduce to small exact ratios** | 48k is 160/147, 96k 320/147, 88.2k 2/1, 44.1k bypass. A clock that will not reduce is refused rather than allocating a bank of thousands of phases |
+| — | **SRC at unity is bit-exact** | At 44.1 the converter must not be in the signal path at all |
+| — | **SRC preserves level, distortion < −54 dB** | Including the image of a 1 kHz tone folding back to 4.9 kHz |
+| — | **SRC response does not depend on where the signal starts** | THE regression. `juce::LagrangeInterpolator`'s response varies with the fractional phase it lands on, so the same tone started at different offsets came out different. Eight start offsets must agree within **0.1 dB** |
+| — | **SRC consumes exactly what it predicts** | `inputNeededFor` must match what `process` takes, or the caller's buffer accounting drifts — the old path left a residue and every note-on landed a little later (measured +14 samples per note) |
 | 9 | WireBuilder emits compact AMY wire strings | The letter codes are AMY's whole control surface; one wrong letter silently addresses another parameter |
 | 10 | Wire messages terminate exactly once | A missing or doubled terminator makes AMY drop or merge messages — no error, just a patch that half-loads |
 | 11 | SysEx wrapping uses AMY manufacturer id 00 03 45 | A wrong id means the board ignores every message and looks "not connected" |

@@ -38,6 +38,12 @@ void SoftwareBackend::prepare(double hostSampleRate, int maxBlockSize)
 {
     hostRate      = hostSampleRate;
     needsResample = std::abs(hostSampleRate - (double) kAmySampleRate) > 0.5;
+    srcFallback   = false;
+    if (needsResample)
+    {
+        srcFallback = ! (srcL.prepare((double) kAmySampleRate, hostSampleRate)
+                      && srcR.prepare((double) kAmySampleRate, hostSampleRate));
+    }
 
     if (! started)
     {
@@ -60,8 +66,8 @@ void SoftwareBackend::prepare(double hostSampleRate, int maxBlockSize)
     srcLen = 0;
     monoScratch.setSize(1, maxBlockSize + 8, false, false, true);
 
-    resamplerL.reset();
-    resamplerR.reset();
+    srcL.reset(); srcR.reset();
+    fallbackL.reset(); fallbackR.reset();
 
     // Drop anything stale queued from a previous configuration.
     wireFifo.reset();
@@ -130,14 +136,21 @@ void SoftwareBackend::processBlock(juce::AudioBuffer<float>& audio)
     if (needsResample)
     {
         const double ratio = (double) kAmySampleRate / hostRate;   // input per output
-        const int    need  = (int) std::ceil((double) n * ratio) + 4;
+        // The polyphase converter states exactly how much input it will consume, so the
+        // buffer accounting is exact and nothing accumulates. (The old path asked for
+        // ceil(n*ratio)+4 and consumed whatever the interpolator reported, which left a
+        // residue and made every note-on land at a slightly different offset.)
+        const int need = srcFallback ? (int) std::ceil((double) n * ratio) + 4
+                                     : srcL.inputNeededFor(n);
         ensureSrc(need);
 
         float* d0 = audio.getWritePointer(0);
         float* dr = (nch > 1) ? audio.getWritePointer(1) : monoScratch.getWritePointer(0);
 
-        const int usedL = resamplerL.process(ratio, srcBuf.getReadPointer(0), d0, n);
-        const int usedR = resamplerR.process(ratio, srcBuf.getReadPointer(1), dr, n);
+        const int usedL = srcFallback ? fallbackL.process(ratio, srcBuf.getReadPointer(0), d0, n)
+                                      : srcL.process(srcBuf.getReadPointer(0), d0, n);
+        const int usedR = srcFallback ? fallbackR.process(ratio, srcBuf.getReadPointer(1), dr, n)
+                                      : srcR.process(srcBuf.getReadPointer(1), dr, n);
         consumeSrc(juce::jmax(usedL, usedR));
 
         if (nch == 1)

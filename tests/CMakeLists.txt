@@ -14,6 +14,7 @@ add_executable(amyplug_tests
     WdfClipperTests.cpp
     BitCrusherTests.cpp
     EqTests.cpp
+    PolyphaseSrcTests.cpp
     ${CMAKE_SOURCE_DIR}/src/engine/AmyWire.cpp)
 
 target_include_directories(amyplug_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)

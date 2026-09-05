@@ -6,6 +6,7 @@
 // world stays contained behind this seam.
 
 #include "IAmyBackend.h"
+#include "../dsp/PolyphaseSrc.h"
 #include "AmyConfig.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <atomic>
@@ -66,7 +67,16 @@ private:
 
     // AMY runs at kAmySampleRate. If hostRate differs we resample. See ENGINE_NOTES.
     bool                       needsResample = false;
-    juce::LagrangeInterpolator resamplerL, resamplerR;  // simple starting point (MVP)
+    // AMY renders at a fixed 44100, so at any other host rate every sample is converted.
+    // See PolyphaseSrc.h for why this is a rational polyphase design and not an
+    // arbitrary-ratio interpolator: the old juce::LagrangeInterpolator's response depended
+    // on the fractional phase it landed on, so every note came out with a different timbre
+    // (42 dB of harmonic wander across nine notes at 48 kHz, against 10 dB at 44.1).
+    PolyphaseSrc srcL, srcR;
+    // Kept for a host clock that will not reduce to a small ratio (PolyphaseSrc refuses
+    // rather than allocate a bank of thousands of phases). Rare, and better than silence.
+    bool                       srcFallback = false;
+    juce::LagrangeInterpolator fallbackL, fallbackR;
 
     // AMY-rate float audio, deinterleaved. We pull fixed AMY blocks into here and
     // keep a running valid length so partial blocks carry across host callbacks.
