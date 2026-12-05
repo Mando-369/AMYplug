@@ -19,6 +19,10 @@ public:
     void prepare(double sr) { sampleRate = sr > 1.0 ? sr : 48000.0; recalc(); env = 0.0f; }
     void reset() { env = 0.0f; }
 
+    // A NaN here is silent while the env amount is 0 (nothing reads it), then turns
+    // the cutoff into NaN the moment the amount moves. FxProcessor checks it per block.
+    bool isFinite() const { return std::isfinite(env); }
+
     void setTimesMs(float attackMs, float releaseMs)
     {
         atkMs = attackMs; relMs = releaseMs; recalc();

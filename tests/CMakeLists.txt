@@ -131,8 +131,36 @@ if(APPLE)
         VERBATIM)
 endif()
 
+# AMYplugFX on its own: the FX plugin defines createPluginFilter() too, so it cannot share
+# a binary with amyplug_ui_tests (same reason amyplugfx_snapshot is separate). Same source
+# set as that snapshot tool. Runs in ctest.
+#   FxNonFiniteTests — a NaN / Inf at the input or in a state must not silence the plugin.
+juce_add_console_app(amyplugfx_tests)
+target_sources(amyplugfx_tests PRIVATE
+    FxNonFiniteTests.cpp
+    ${CMAKE_SOURCE_DIR}/src/fx/FxProcessor.cpp
+    ${CMAKE_SOURCE_DIR}/src/fx/FxEditor.cpp
+    ${CMAKE_SOURCE_DIR}/src/gui/AmyLookAndFeel.cpp
+    ${CMAKE_SOURCE_DIR}/src/gui/AmyFonts.cpp)
+target_include_directories(amyplugfx_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_definitions(amyplugfx_tests PRIVATE
+    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+    JUCE_STANDALONE_APPLICATION=1 JUCE_MODAL_LOOPS_PERMITTED=1)
+target_link_libraries(amyplugfx_tests PRIVATE
+    Catch2::Catch2WithMain
+    AmyPlugAssets
+    juce::juce_audio_utils
+    juce::juce_audio_processors
+    juce::juce_recommended_config_flags)
+if(APPLE)
+    add_custom_command(TARGET amyplugfx_tests POST_BUILD
+        COMMAND codesign --force --sign - "$<TARGET_FILE:amyplugfx_tests>"
+        VERBATIM)
+endif()
+
 include(CTest)
 include(Catch)
+catch_discover_tests(amyplugfx_tests)
 catch_discover_tests(amyplug_tests)
 catch_discover_tests(amyplug_engine_tests)
 catch_discover_tests(amyplug_logic_tests)

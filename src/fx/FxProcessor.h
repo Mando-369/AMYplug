@@ -9,6 +9,8 @@
 // bus FX via AMY's external audio-input path.
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <atomic>
+#include <cstdint>
 #include "../dsp/BitCrusher.h"
 #include "../dsp/WdfClipper.h"
 #include "../amyfx/AmyFilter.h"
@@ -99,7 +101,26 @@ public:
 
     juce::AudioProcessorValueTreeState& apvts() { return state; }
 
+    // Diagnostics, both should stay 0: non-finite input samples zeroed on the way in,
+    // and chain resets after a non-finite signal or state. Checked by amyplugfx_tests.
+    uint32_t nonFiniteInputs() const noexcept { return nonFiniteIn.load(std::memory_order_relaxed); }
+    uint32_t nonFiniteResets() const noexcept { return nonFiniteResetCount.load(std::memory_order_relaxed); }
+
+    // Clears every recursive state in the chain. Audio thread (or before playback).
+    // Real-time safe: no allocation, only clearing the delay lines -- ~3 MB at
+    // 192 kHz, timed in amyplugfx_tests.
+    void resetChainState() noexcept;
+
+    // Test hook: the next block gets one NaN AFTER the dry copy, at the head of the
+    // chain, so it lands in the filter / follower / EQ / chorus / echo / reverb
+    // states. A NaN written only into the final output would prove nothing.
+    std::atomic<bool> testPoison { false };
+
 private:
+    bool chainStateFinite() const noexcept;
+    std::atomic<uint32_t> nonFiniteIn { 0 };
+    std::atomic<uint32_t> nonFiniteResetCount { 0 };
+
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     juce::AudioProcessorValueTreeState state;

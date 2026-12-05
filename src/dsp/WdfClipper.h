@@ -71,6 +71,18 @@ public:
     // Gain compensation: divide the drive back out after the diode (steady level) or not.
     void setGainCompensation(bool on) { compensate = on; }
 
+    // ⚠️ A NaN never leaves this stage as a NaN: the output clamp turns it into
+    // +ceiling (std::min/max return the non-NaN side), so a poisoned diode or DC
+    // blocker plays a held full-scale DC that no output check can see. Callers
+    // that guard against non-finite values must ask this once per block.
+    bool isFinite() const
+    {
+        for (const auto& c : chans)
+            if (! std::isfinite(c.in1) || ! std::isfinite(c.hp1) || ! std::isfinite(c.hp2))
+                return false;
+        return std::isfinite(smCeil) && std::isfinite(smDrive);
+    }
+
     // Process up to two channels in place. Extra channels are left untouched.
     void process(float* const* channels, int numChannels, int numSamples)
     {

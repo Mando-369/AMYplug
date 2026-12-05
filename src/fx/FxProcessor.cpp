@@ -2,6 +2,7 @@
 #include "FxProcessor.h"
 #include "FxEditor.h"
 #include <cmath>
+#include <limits>
 
 namespace amyplug
 {
@@ -168,6 +169,19 @@ void FxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffe
     const int nch = buffer.getNumChannels();
     const int n   = buffer.getNumSamples();
 
+    // Input guard, before the dry copy, the follower or any effect reads it. One NaN
+    // in a recursive state stays there until the plug-in is reloaded.
+    {
+        uint32_t bad = 0;
+        for (int ch = 0; ch < getTotalNumInputChannels(); ++ch)
+        {
+            auto* x = buffer.getWritePointer(ch);
+            for (int i = 0; i < n; ++i)
+                if (! std::isfinite(x[i])) { x[i] = 0.0f; ++bad; }
+        }
+        if (bad > 0) nonFiniteIn.fetch_add(bad, std::memory_order_relaxed);
+    }
+
     const float mix = pMix ? pMix->load() : 1.0f;
 
     // Keep the dry signal only when the mix control needs it (pre-sized, no alloc).
@@ -179,6 +193,21 @@ void FxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffe
         for (int ch = 0; ch < nch; ++ch)
             dryBuf.copyFrom(ch, 0, buffer, ch, 0, n);
     }
+
+    if (testPoison.exchange(false) && nch > 0 && n > 0)
+        buffer.setSample(0, 0, std::numeric_limits<float>::quiet_NaN());
+
+    // Set by any non-finite signal or state found below; resolved at the end.
+    bool fault = false;
+    auto scrub = [&](bool& flag)
+    {
+        for (int ch = 0; ch < nch; ++ch)
+        {
+            auto* x = buffer.getWritePointer(ch);
+            for (int i = 0; i < n; ++i)
+                if (! std::isfinite(x[i])) { x[i] = 0.0f; flag = true; }
+        }
+    };
 
     // FILTER (head of chain) — the AMY VCF, cutoff opened by the envelope follower.
     // Chain order matches the synth's bus: filter -> (EQ/chorus/echo/reverb) -> crush -> diode.
@@ -281,6 +310,11 @@ void FxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffe
         if (pBits)  crush.setBits(pBits->load());
         crush.process(chans, nch, n);
     }
+    // ⚠️ Checked BEFORE the diode, not only at the output. The clipper's output clamp
+    // turns a NaN into +ceiling, so anything poisoned upstream would leave as a held
+    // full-scale DC, finite, and the output check below would never fire.
+    scrub(fault);
+
     if (! pDiodeOn || pDiodeOn->load() > 0.5f)
     {
         if (pDrive) clip.setDriveDb(pDrive->load());
@@ -306,6 +340,35 @@ void FxProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffe
         }
     }
     outLin = endG;
+
+    // Output check, plus the states that can hold a NaN without it reaching the
+    // output this block (the follower while Env Amt is 0, the diode, the filters).
+    // Tom, 2026-12-05: ADR F760X went quiet after one NaN and did not come back.
+    scrub(fault);
+    if (fault || ! chainStateFinite())
+    {
+        buffer.clear();           // the whole block was computed from poisoned state
+        resetChainState();
+        nonFiniteResetCount.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
+bool FxProcessor::chainStateFinite() const noexcept
+{
+    return filterL.isFinite() && filterR.isFinite() && follower.isFinite()
+        && eqL.isFinite() && eqR.isFinite() && reverb.isFinite() && clip.isFinite();
+}
+
+void FxProcessor::resetChainState() noexcept
+{
+    filterL.reset(); filterR.reset();
+    follower.reset();
+    eqL.reset(); eqR.reset();
+    chorus.clearDelays();
+    echoL.reset(); echoR.reset();
+    reverb.reset();
+    crush.reset();
+    clip.reset();
 }
 
 juce::AudioProcessorEditor* FxProcessor::createEditor() { return new FxEditor(*this); }

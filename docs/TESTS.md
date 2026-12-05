@@ -2,7 +2,7 @@
 
 One line per test: what it holds down, and **why it exists** — the bug it caught, or the
 invariant that breaks silently without it. Read this to pick the narrowest selection that
-covers a change, instead of running all 89.
+covers a change, instead of running all 90.
 
 **Not every change needs tests.** A font, colour, label, layout or copy change gets a build
 and a look. Tests earn their minutes when a change touches the **engine, the note lifecycle,
@@ -12,7 +12,7 @@ Keep this file in the same commit as the test. `docs/TEST_PROTOCOL.md` is the re
 covers § 3, the manual checks no binary here can reach.
 
 ```bash
-ctest --preset mac-release                  # all 81
+ctest --preset mac-release                  # all 82
 <binary> "[tag]"                            # one area — tags below
 <binary> "<part of the test name>"          # one test
 ```
@@ -167,6 +167,15 @@ identity, or the tooltip table.** Tags: `[ui]`, `[preset]`.
 | 81 | the help preference survives a session round-trip | The host destroys the editor on every window close, so the preference has to live on the processor |
 | 82 | a factory preset brings its own filter, envelope and chorus | `toWireMessages` broadcasts filterFreq, resonance and bp0 **on top of** the baked patch, so every Juno preset played through cutoff 8000, resonance 0.7 and a 5 ms attack whatever the patch said — and To Editor, which decodes the real values, then sounded like a different instrument. Patch 20's own attack is 582 ms and its own cutoff is 299 Hz |
 | 83 | reopening a session does not re-adopt over what it saved | The trap in the above: adoption keys off the patch NUMBER, so a restored session looks like a fresh selection unless the guard is seeded from the restored state — and would stamp factory values over the ones the user tuned and saved. Silent recall loss |
+
+## `amyplugfx_tests` — the AMYplugFX processor on its own (1)
+
+Separate binary because the FX plugin defines `createPluginFilter()` too. **Run on any
+change to `src/fx/FxProcessor.*` or the `amyfx/` effects.** Tag: `[nonfinite]`.
+
+| # | Test | Why it exists |
+|---|---|---|
+| 84 | nonfinite: one NaN / Inf costs a dropout at most, then nothing | Tom 2026-12-05: ADR F760X in Logic went quiet after one NaN and did not come back; a single non-finite sample stays in every recursive state until reload. Every effect on. (a) NaN left + Inf right at the input: all finite, both counted, 0 resets, **bit-identical** to the clean render. (b) `testPoison` plants a NaN in the chain's states: exactly 1 reset, last 2 s at **−114 dB RMS** of the clean render. (c) the reset (≈3 MB of delay lines) costs **~11–23 µs** at 192 kHz. Without the reset: 844 resets and silence. With only an output check: **0 resets**, finite garbage at +8.8 dB — the diode's clamp turns a NaN into a held +ceiling, which is why the chain is checked before the diode and its states every block |
 
 ## Hidden: `[.stress]` — not in ctest
 

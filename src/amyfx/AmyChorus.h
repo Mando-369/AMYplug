@@ -40,6 +40,12 @@ public:
 
     void reset() { delayL.clear(); delayR.clear(); phase = 0.0f; }
 
+    // Clears the delay lines and keeps the LFO phase. For the non-finite reset: the
+    // phase is not signal state (it cannot hold a NaN), and restarting it would make
+    // the sweep jump and the recovered output never line up with what it would
+    // have been.
+    void clearDelays() { delayL.clear(); delayR.clear(); }
+
     void setParams(float lfoFreqHz, float depth_)
     {
         lfoFreq = lfoFreqHz;

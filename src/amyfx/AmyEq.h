@@ -10,6 +10,7 @@
 //
 // Derived from AMY (https://github.com/shorepine/amy), MIT. See NOTICES.md.
 
+#include <cmath>
 #include "AmyBiquad.h"
 
 namespace amyplug
@@ -65,6 +66,14 @@ public:
         y[0][0] = y01; y[0][1] = y02;
         y[1][0] = y11; y[1][1] = y12;
         y[2][0] = y21; y[2][1] = y22;
+    }
+
+    bool isFinite() const
+    {
+        if (! std::isfinite(x1) || ! std::isfinite(x2)) return false;
+        for (const auto& b : y)
+            if (! std::isfinite(b[0]) || ! std::isfinite(b[1])) return false;
+        return true;
     }
 
 private:

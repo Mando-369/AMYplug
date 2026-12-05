@@ -55,17 +55,18 @@ public:
         if (type == LPF24) biquadSplitFbTwice(block, block, n, coeffs, w);   // 24 dB/oct (Juno)
         else               biquadSplitFb     (block, block, n, coeffs, w);   // 12 dB/oct
 
-        // Safety net: if the filter ever goes non-finite (an unstable coefficient jump,
-        // extreme resonance), a NaN/Inf in the state would propagate forever. Detect it,
-        // clear the state, and silence this block so nothing bad reaches the rest of the
-        // chain — the next block starts clean.
+        // No self-healing here any more. A NaN/Inf in this state (an unstable
+        // coefficient jump, extreme resonance, a NaN from upstream) still propagates
+        // forever, but clearing only this filter left the echo, reverb and the diode
+        // after it poisoned. FxProcessor asks isFinite() once per block and resets
+        // the whole chain at once.
+    }
+
+    bool isFinite() const
+    {
         for (float s : w)
-            if (! std::isfinite(s))
-            {
-                reset();
-                for (int i = 0; i < n; ++i) block[i] = 0.0f;
-                break;
-            }
+            if (! std::isfinite(s)) return false;
+        return true;
     }
 
 private:

@@ -56,6 +56,13 @@ public:
         f1 = f2 = f3 = f4 = 0.0f;
     }
 
+    // The damping states only. A NaN in a delay line shows up in the output as soon
+    // as the reverb is mixed in; FxProcessor catches it there.
+    bool isFinite() const
+    {
+        return std::isfinite(f1) && std::isfinite(f2) && std::isfinite(f3) && std::isfinite(f4);
+    }
+
     // size = liveness (0..1, decay length), damping = HF absorption (0..1).
     void setParams(float liveness_, float xoverHz, float damping)
     {
