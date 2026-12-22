@@ -3,6 +3,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../gui/AmyLookAndFeel.h"
+#include "../gui/KnobSlider.h"
 
 namespace amyplug
 {
@@ -31,15 +32,13 @@ public:
     void resized() override;
 
 private:
-    using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ComboAttachment  = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
     struct Knob
     {
-        juce::Slider slider;
+        KnobSlider   slider { juce::Slider::RotaryVerticalDrag };
         juce::Label  label;
-        std::unique_ptr<SliderAttachment> attach;
     };
 
     struct Card

@@ -197,6 +197,32 @@ target_link_libraries(AMYplugFX PRIVATE
     juce::juce_recommended_warning_flags)
 
 # ---------------------------------------------------------------------------
+# Bundles dated from their binary, in the build folder and where JUCE's copy step (which runs
+# before this) installs them. A plug-in's freshness is judged by Finder's date on the bundle, and
+# a bundle folder keeps the day it was first created otherwise. Signatures do not cover dates.
+# ---------------------------------------------------------------------------
+if(APPLE)
+    foreach(plugin AMYplug AMYplugFX)
+        foreach(format AU VST3 Standalone)
+            if(TARGET ${plugin}_${format})
+                add_custom_command(TARGET ${plugin}_${format} POST_BUILD
+                    COMMAND touch -r "$<TARGET_FILE:${plugin}_${format}>" "$<TARGET_BUNDLE_DIR:${plugin}_${format}>"
+                    VERBATIM)
+            endif()
+        endforeach()
+        if(AMYPLUG_COPY_PLUGIN)
+            set(plugins "$ENV{HOME}/Library/Audio/Plug-Ins")
+            add_custom_command(TARGET ${plugin}_AU POST_BUILD
+                COMMAND touch -r "${plugins}/Components/${plugin}.component/Contents/MacOS/${plugin}" "${plugins}/Components/${plugin}.component"
+                VERBATIM)
+            add_custom_command(TARGET ${plugin}_VST3 POST_BUILD
+                COMMAND touch -r "${plugins}/VST3/${plugin}.vst3/Contents/MacOS/${plugin}" "${plugins}/VST3/${plugin}.vst3"
+                VERBATIM)
+        endif()
+    endforeach()
+endif()
+
+# ---------------------------------------------------------------------------
 # Headless snapshot tool (UI dev): renders the editor to a PNG without a window.
 # Off by default; enable with -DAMYPLUG_BUILD_SNAPSHOT=ON.
 # ---------------------------------------------------------------------------

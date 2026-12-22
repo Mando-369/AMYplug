@@ -95,6 +95,7 @@ target_sources(amyplug_ui_tests PRIVATE
     PresetStateTests.cpp
     PluginNullTests.cpp
     TooltipTests.cpp
+    GestureTests.cpp
     StressTests.cpp
     ${CMAKE_SOURCE_DIR}/src/AmyPlugProcessor.cpp
     ${CMAKE_SOURCE_DIR}/src/AmyPlugEditor.cpp
@@ -138,6 +139,7 @@ endif()
 juce_add_console_app(amyplugfx_tests)
 target_sources(amyplugfx_tests PRIVATE
     FxNonFiniteTests.cpp
+    FxGestureTests.cpp
     ${CMAKE_SOURCE_DIR}/src/fx/FxProcessor.cpp
     ${CMAKE_SOURCE_DIR}/src/fx/FxEditor.cpp
     ${CMAKE_SOURCE_DIR}/src/gui/AmyLookAndFeel.cpp

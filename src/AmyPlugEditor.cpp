@@ -194,8 +194,7 @@ void ControlPanel::addKnob(const juce::String& paramId, const juce::String& name
     auto c = std::make_unique<Control>();
     c->section = juce::jmax(0, sectionTitles.size() - 1);
     c->dimsWithSwitch = dimsWithSwitch;
-    c->knob = std::make_unique<juce::Slider>(juce::Slider::RotaryHorizontalVerticalDrag,
-                                             juce::Slider::TextBoxBelow);
+    c->knob = std::make_unique<KnobSlider>();
     c->knob->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 60, 22);
     // 270° sweep with a 90° gap at the bottom (matches the LookAndFeel arc drawing).
     c->knob->setRotaryParameters(juce::degreesToRadians(225.0f),
@@ -214,7 +213,7 @@ void ControlPanel::addKnob(const juce::String& paramId, const juce::String& name
     const auto tip = tips::forParam(paramId);
     tips::applyDeep(*c->knob, tip);
     c->label.setTooltip(tip);
-    c->ka = std::make_unique<Apvts::SliderAttachment>(apvts, paramId, *c->knob);
+    c->knob->bind(apvts, paramId);
     controls.push_back(std::move(c));
 }
 
@@ -843,7 +842,7 @@ Dx7TabComponent::Dx7TabComponent(Apvts& apvts, AlgorithmDiagram& d, juce::Compon
     addAndMakeVisible(algoBox);
 
     fbKnob.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 56, 15);
-    fbAtt = std::make_unique<Apvts::SliderAttachment>(apvts, params::id::fmFeedback, fbKnob);
+    fbKnob.bind(apvts, params::id::fmFeedback);
     addAndMakeVisible(fbKnob);
 
     for (auto* l : { &algoLabel, &fbLabel })
@@ -1008,7 +1007,7 @@ AmyPlugEditor::AmyPlugEditor(AmyPlugProcessor& p)
                                     juce::degreesToRadians(495.0f), true);
     outGainKnob.setColour(juce::Slider::rotarySliderFillColourId, col::amber);
     outGainKnob.setNumDecimalPlacesToDisplay(1);
-    outGainAtt = std::make_unique<Apvts::SliderAttachment>(s, params::id::outputGain, outGainKnob);
+    outGainKnob.bind(s, params::id::outputGain);
     tips::applyDeep(outGainKnob, tips::outGain);
     content.addAndMakeVisible(outGainKnob);
     outGainLabel.setFont(fonts::label(13.0f).withExtraKerningFactor(0.06f));

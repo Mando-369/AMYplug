@@ -6,6 +6,7 @@
 #include "gui/AmyLookAndFeel.h"
 #include "gui/AmyColours.h"
 #include "gui/ScaledContent.h"
+#include "gui/KnobSlider.h"
 #include "state/PresetRef.h"
 #include "state/PresetCatalog.h"
 #include "gui/PresetsPage.h"
@@ -125,9 +126,8 @@ private:
         int          section = 0;
         bool         dimsWithSwitch = true;
         juce::Label  label;
-        std::unique_ptr<juce::Slider>   knob;
+        std::unique_ptr<KnobSlider>     knob;
         std::unique_ptr<juce::ComboBox> combo;
-        std::unique_ptr<Apvts::SliderAttachment>   ka;
         std::unique_ptr<Apvts::ComboBoxAttachment> ca;
     };
 
@@ -273,10 +273,9 @@ private:
     AlgorithmDiagram& diagram;
     juce::Component&   controlsView;
     juce::ComboBox     algoBox;
-    juce::Slider       fbKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow };
+    KnobSlider         fbKnob;
     juce::Label        algoLabel, fbLabel;
     std::unique_ptr<Apvts::ComboBoxAttachment> algoAtt;
-    std::unique_ptr<Apvts::SliderAttachment>   fbAtt;
     juce::Rectangle<int> selectorCard, watermarkCard;   // painted card backgrounds
 };
 
@@ -385,9 +384,8 @@ private:
 
     // Global top bar.
     PresetField      presetField;
-    juce::Slider     outGainKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow };
+    KnobSlider       outGainKnob;
     juce::Label      outGainLabel { {}, "OUT GAIN" };
-    std::unique_ptr<Apvts::SliderAttachment> outGainAtt;
     juce::TextButton panicButton  { "PANIC" };
     // Always-on readout of what's actually making sound (Software+engine / silent /
     // Hardware+device). The "take over" button appears only when another instance owns

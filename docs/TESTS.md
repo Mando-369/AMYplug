@@ -230,3 +230,16 @@ attack correctly. Run: `amyplug_ui_tests "[emitcmp]"` / `"[pluginnull]"`.
 - **AMY's own patch 224 vs the wire AMYplug re-emits for it** — the A/B/C/D/E/F bisect that
   found the chorus: same libamy, same notes, same voices, only the wire differs. Keep it as
   the template for "is it AMY or is it us" — it answers that in one run.
+
+## GestureTests.cpp and FxGestureTests.cpp (added 2026-12-22)
+
+Run after a change to a knob or an editor: `amyplug_ui_tests "[gestures]"`, `amyplugfx_tests "[gestures]"`.
+
+- **every synth knob gives the host one complete gesture** — all eight tabs (157 knobs shown, OUT
+  GAIN on each) with synthetic mouse events and the host's begin / end counted: a drag, a wheel
+  step and a double-click are one complete gesture each, a press or a wheel step after a lost
+  release leaves none open or nested, cmd / ctrl / alt change nothing, alt-click does not reset,
+  and an editor closed mid-drag ends every gesture. Exists because Logic treats a parameter whose
+  gesture never ended as still touched and drops clicks. The SliderAttachments died before the
+  knobs, so not one gesture ended when the editor closed mid-drag.
+- **every FX knob gives the host one complete gesture** — the same for AMYplugFX's 22 knobs.

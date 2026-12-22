@@ -100,11 +100,10 @@ FxEditor::~FxEditor()
 
 void FxEditor::addKnob(Knob& k, const juce::String& paramId, const juce::String& name, juce::Colour accent)
 {
-    k.slider.setSliderStyle(juce::Slider::RotaryVerticalDrag);
     k.slider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 62, 16);
     k.slider.setColour(juce::Slider::rotarySliderFillColourId, accent);
     addAndMakeVisible(k.slider);
-    k.attach = std::make_unique<SliderAttachment>(proc.apvts(), paramId, k.slider);
+    k.slider.bind(proc.apvts(), paramId);
 
     k.label.setText(name, juce::dontSendNotification);
     k.label.setJustificationType(juce::Justification::centred);
